@@ -475,3 +475,6 @@ mark.q{background:none;color:inherit;box-shadow:inset 0 -.4em color-mix(in srgb,
 .fresh{display:flex;align-items:center;gap:8px;margin:0;font-size:13.5px;color:var(--muted)}
 .fresh i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--moss);box-shadow:0 0 0 3px color-mix(in srgb,var(--moss) 18%,transparent)}
 .fresh span{opacity:.8}
+
+/* 学术实践里没有工具名的条目（多是观点文章）：标题也用本栏的绿色，和同栏其他条目一致 */
+.practice .sheet h3.vc a{color:var(--sec)}
