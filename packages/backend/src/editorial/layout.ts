@@ -61,6 +61,24 @@ export function plainTake(take: string): string {
 }
 
 /**
+ * The longest run of the title that also appears in the phrase, edge punctuation trimmed; "" unless it is
+ * at least 3 wide and at least half the phrase (a shared word or two is not the phrase the model meant).
+ */
+export function sharedStretch(phrase: string, title: string): string {
+  const a = [...phrase], b = [...title];
+  let best = "";
+  for (let i = 0; i < a.length; i += 1) {
+    for (let j = 0; j < b.length; j += 1) {
+      let k = 0;
+      while (i + k < a.length && j + k < b.length && a[i + k] === b[j + k]) k += 1;
+      if (k > [...best].length) best = a.slice(i, i + k).join("");
+    }
+  }
+  best = best.replace(EDGE_PUNCT, "");
+  return displayWidth(best) >= 3 && displayWidth(best) >= displayWidth(phrase) / 2 ? best : "";
+}
+
+/**
  * Checks and trims what the model wrote. `titleZh` is the title actually published (after the identity
  * guard); `source` is the original text the item was written from (title, excerpt, body).
  */
@@ -71,7 +89,10 @@ export function checkLayout(draft: LayoutDraft, titleZh: string, source: string)
   let nameZh = str(draft.nameZh);
   let lineZh = str(draft.lineZh);
 
-  // The underline sits on the published title: the phrase must be in it, verbatim, 2–12 wide.
+  // The underline sits on the published title: the phrase must be in it, verbatim, 2–12 wide. The model
+  // often words the phrase its own way ("沉浸式感官体验" for a title that says "感官体验"): the longest
+  // stretch the two share stands in when it is most of the phrase.
+  if (mark && !titleZh.includes(mark)) mark = sharedStretch(mark, titleZh);
   if (!mark || !titleZh.includes(mark) || displayWidth(mark) < 2 || displayWidth(mark) > 12 || mark === titleZh) mark = "";
   // One line on the card: a take or line that runs long, or states a number the source does not, is dropped.
   if (!take || displayWidth(take) > 44 || !numbersSupported(take, source) || take === titleZh) take = "";

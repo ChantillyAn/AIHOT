@@ -15,7 +15,7 @@ test("frontier: keeps a mark that is in the title, drops practice fields", () =>
 });
 
 test("frontier: a mark not in the title, or a take with an invented number, is dropped", () => {
-  const l = checkLayout({ section: "frontier", mark: "速度提高五倍", take: "速度提高了 500%，但只在实验室测过。" }, TITLE, SRC);
+  const l = checkLayout({ section: "frontier", mark: "飞得更远五倍", take: "速度提高了 500%，但只在实验室测过。" }, TITLE, SRC);
   assert.equal(l.mark, "");
   assert.equal(l.take, "");
 });
@@ -41,4 +41,15 @@ test("take: states the limit itself, never what the source left out", async () =
   assert.equal(plainTake("解码精度大幅提升，但原文指出仍需更多数据。"), "解码精度大幅提升，但仍需更多数据。");
   assert.equal(plainTake("能提前半小时预警，但尚需电力公司验证。"), "能提前半小时预警，但尚需电力公司验证。");
   assert.equal(plainTake("原文未提及任何限制。"), "");
+});
+
+test("frontier: a mark worded its own way falls back to the stretch it shares with the title", async () => {
+  const { sharedStretch } = await import("../packages/backend/src/editorial/layout.ts");
+  const t = "AI助复原前罗马时代伊特鲁里亚墓葬感官体验";
+  assert.equal(sharedStretch("沉浸式感官体验", t), "感官体验");
+  assert.equal(sharedStretch("50 个高难度问题", "数学家列出 50 个高难度可验证数学问题"), "50 个高难度");
+  assert.equal(sharedStretch("可迁移预测保留时间", "Nature：两步法实现小分子色谱保留时间可迁移预测"), "可迁移预测");
+  assert.equal(sharedStretch("构建证据显式表征", "Nature MI：DeepEvidence 从知识检索转向证据综合"), "", "two shared characters are not the phrase");
+  assert.equal(sharedStretch("词准确率达 61%", "Meta 发布 Brain2Qwerty v2：非侵入式脑信号实时解码文本"), "");
+  assert.equal(checkLayout({ section: "frontier", mark: "沉浸式感官体验", take: "" }, t, t).mark, "感官体验");
 });
