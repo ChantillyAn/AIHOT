@@ -5,6 +5,7 @@
 //   digest — follow-ups without reader impact: one 09:00 message a day, meant to be handed to the AI.
 // Delivery goes through sendAlert (ops chat, internal-chat fallback; off unless FEISHU_INTERNAL_ENABLED).
 import { beijingDate, beijingTime } from "@aihot/contracts/time";
+import { COLLECTION } from "@aihot/industry/features";
 import { sql } from "../db.ts";
 import { beijingDay, beijingStamp, duration, formatAlert, formatRecovery, sendAlert, type Finding, type Level } from "../notify/feishu.ts";
 import { backupConfigured } from "./backup.ts";
@@ -13,8 +14,11 @@ const REPEAT_MS: Record<Exclude<Level, "digest">, number> = { now: 3600_000, tod
 
 const collecting = () => process.env.COLLECT_ENABLED !== "false";
 const modelsOn = () => process.env.MODEL_CALLS_ENABLED !== "false";
-/** How long the site may go without a new article before it counts as stalled (small source lists are quieter). */
-const QUIET_MS = Number(process.env.ALERT_QUIET_MINUTES || 360) * 60_000;
+/**
+ * How long the site may go without a new article before it counts as stalled (small source lists are quieter).
+ * A site that collects once a day is quiet between collections: it has stalled when two of them brought nothing.
+ */
+const QUIET_MS = Number(process.env.ALERT_QUIET_MINUTES || (COLLECTION.dailyAt !== null ? 50 * 60 : 360)) * 60_000;
 
 /** Everything wrong right now, with its level. */
 export async function collectFindings(now = Date.now()): Promise<Finding[]> {

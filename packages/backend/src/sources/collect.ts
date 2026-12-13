@@ -1,5 +1,7 @@
 // Collection run for one source: fetch listing → filter → store material → enqueue processing.
 // A failed fetch never advances the success cursor; the source's health reflects consecutive failures.
+import { beijingDate, beijingMidnight } from "@aihot/contracts/time";
+import { COLLECTION } from "@aihot/industry/features";
 import { sql } from "../db.ts";
 import { identityKeyFor, upsertMaterial } from "../content/materials.ts";
 import { enqueue, QUEUES } from "../jobs/queue.ts";
@@ -79,6 +81,26 @@ async function store(sourceId: string, candidates: Candidate[], backfill: string
     if (res.created || res.revised) await queueProcessing(res.articleId);
   }
   return { created, revised };
+}
+
+// A site that collects once a day (industry/features.ts COLLECTION.dailyAt) reads its feeds, listings and
+// JSON endpoints at that Beijing time instead of each on its own interval. X and WeChat keep their pace.
+const DAILY_KINDS = new Set(["rss", "web_list", "json_list"]);
+const collectedDaily = (kind: string) => COLLECTION.dailyAt !== null && DAILY_KINDS.has(kind);
+
+/** Minutes after Beijing midnight of an "HH:MM" time. */
+function minutesOfDay(at: string): number {
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(at);
+  if (!m) throw new Error(`COLLECTION.dailyAt must be a Beijing time like "06:00", or null (got "${at}")`);
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+// A time that cannot be read stops the worker when it starts, not at the first fetch.
+if (COLLECTION.dailyAt !== null) minutesOfDay(COLLECTION.dailyAt);
+
+/** The first daily collection time after `now` (Beijing has no DST: the fixed offset is exact). */
+export function nextDailyRun(at: string, now = Date.now()): Date {
+  const today = beijingMidnight(beijingDate(now)).getTime() + minutesOfDay(at) * 60_000;
+  return new Date(today > now ? today : today + DAY_MS);
 }
 
 export async function collectSource(sourceId: string, opts: { force?: boolean } = {}): Promise<CollectResult> {
@@ -183,10 +205,13 @@ export async function collectSource(sourceId: string, opts: { force?: boolean } 
 
     if (firstImport) nextCursor.initializedAt = new Date().toISOString();
     nextCursor.lastOkAt = new Date().toISOString();
+    // Collected daily: due again at the next daily time, whenever this run happened (a retry, a manual
+    // fetch); the interval says so too, for the admin and the checks that read it.
+    const due = collectedDaily(source.kind) ? nextDailyRun(COLLECTION.dailyAt!) : null;
     await sql`
       UPDATE sources SET last_fetch_at = now(), last_ok_at = now(), fail_count = 0, last_error = NULL,
         health = 'ok', cursor = ${sql.json(nextCursor as never)}, updated_at = now(),
-        next_fetch_at = now() + make_interval(mins => interval_minutes)
+        ${due ? sql`interval_minutes = 1440, next_fetch_at = ${due}` : sql`next_fetch_at = now() + make_interval(mins => interval_minutes)`}
       WHERE id = ${sourceId}`;
     await sql`UPDATE fetch_runs SET status = 'ok', finished_at = now(), found_count = ${found}, new_count = ${created},
                 detail = ${detail ? sql.json(detail as never) : null} WHERE id = ${run!.id}`;
@@ -194,12 +219,14 @@ export async function collectSource(sourceId: string, opts: { force?: boolean } 
   } catch (error) {
     const message = String(error instanceof Error ? error.message : error).slice(0, 1000);
     const budget = error instanceof BudgetExceededError;
+    // A daily source does not wait a day for its second try: it retries as an hourly one would.
+    const retryBase = collectedDaily(source.kind) ? sql`60` : sql`interval_minutes`;
     await sql`
       UPDATE sources SET last_fetch_at = now(),
         fail_count = CASE WHEN ${budget} THEN fail_count ELSE fail_count + 1 END,
         last_error = ${message},
         health = CASE WHEN ${budget} THEN health WHEN fail_count + 1 >= 5 THEN 'failing' ELSE 'degraded' END,
-        next_fetch_at = now() + make_interval(mins => CASE WHEN ${budget} THEN 15 ELSE LEAST(interval_minutes * (fail_count + 2), 360) END),
+        next_fetch_at = now() + make_interval(mins => CASE WHEN ${budget} THEN 15 ELSE LEAST(${retryBase} * (fail_count + 2), 360) END),
         updated_at = now()
       WHERE id = ${sourceId}`;
     await sql`UPDATE fetch_runs SET status = 'failed', finished_at = now(), found_count = ${found}, new_count = ${created}, error = ${message} WHERE id = ${run!.id}`;
@@ -338,7 +365,7 @@ export async function scheduleDueSources(limit = Number(process.env.FETCH_SCHEDU
 
 /**
  * Daily: adapt each source's interval to its recent output (active 15 min … quiet 120 min).
- * hot_signal sources are allowed to be slower.
+ * hot_signal sources are allowed to be slower. Sources collected once a day have no interval to adapt.
  */
 export async function adaptIntervals(): Promise<{ updated: number }> {
   const rows = await sql<Array<Pick<SourceRow, "id" | "participation_mode" | "kind" | "config" | "cursor"> & { paid_listing: boolean; per_day: number }>>`
@@ -347,6 +374,7 @@ export async function adaptIntervals(): Promise<{ updated: number }> {
     FROM sources s WHERE s.enabled AND s.kind IN ('rss', 'web_list', 'json_list', 'x_search')`;
   let updated = 0;
   for (const r of rows) {
+    if (collectedDaily(r.kind)) continue;
     const perDay = Number(r.per_day);
     // Editorial sites and feeds are looked at hourly at least (they cost nothing);
     // editorial X and listings read through Jina stop at two hours (paid per call, within their budgets);
