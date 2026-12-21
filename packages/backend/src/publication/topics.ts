@@ -41,6 +41,8 @@ export async function seedTopics(): Promise<number> {
       ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, grp = EXCLUDED.grp, entity_id = EXCLUDED.entity_id,
         tags = EXCLUDED.tags, definition = EXCLUDED.definition, related = EXCLUDED.related, position = EXCLUDED.position`;
   }
+  // Topics taken out of the file go away too, so the directory always matches it.
+  await sql`DELETE FROM topics WHERE NOT (slug = ANY(${data.topics.map((t) => t.slug)}))`;
   topicsCache.clear();
   countsCache.clear();
   return data.topics.length;

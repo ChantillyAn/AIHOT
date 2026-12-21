@@ -1,5 +1,5 @@
 // /llms.txt — generated from the site's own configuration; only real, available resources are listed.
-import { SITE, withSubject } from "@aihot/industry/site";
+import { SITE, TOPICS_PAGE, withSubject } from "@aihot/industry/site";
 import { FEATURES } from "@aihot/industry/features";
 import { CATEGORY_KEYS } from "@aihot/contracts/taxonomy";
 import { siteUrl } from "./links.ts";
@@ -62,7 +62,7 @@ export function llmsTxt(opts: { hasDailies: boolean; hasWeekly: boolean; hasMont
   }
   if (opts.hasWeekly) lines.push(`- [${withSubject("周报")}](${u("/weekly")}): 每周综合回顾`);
   if (opts.hasMonthly) lines.push(`- [${withSubject("月报")}](${u("/monthly")}): 每月盘点`);
-  lines.push(`- [主题](${u("/topics")}): 按公司、方向、内容形态聚合的主题页`);
+  lines.push(`- [主题](${u("/topics")}): 按${TOPICS_PAGE.groups.map((g) => g.name).join("、")}聚合的主题页`);
   if (FEATURES.leaderboard && opts.hasLeaderboard) {
     lines.push(`- [模型榜](${u("/leaderboard")}): 汇总多家公开模型评测榜单的共识排名`);
     lines.push(`- [模型榜算法规则](${u("/leaderboard/rules")}): 模型身份统一、共同参评比较、缺失评测处理和共识指数计算方式`);
