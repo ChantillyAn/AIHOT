@@ -13,6 +13,8 @@
 
 {{> rules-self-contained-title}}
 
+{{> rules-academic-claims}}
+
 {{> rules-domain}}
 
 {{> rules-anti-hallucination}}
